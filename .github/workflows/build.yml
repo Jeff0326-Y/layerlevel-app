@@ -43,27 +43,35 @@ jobs:
           rm -rf .buildozer
           rm -rf ~/.buildozer/cache
 
-      - name: Pre-install stable Android Build-Tools
+      - name: Pre-install Android SDK platform and build-tools
         run: |
           SDK_ROOT="$HOME/.buildozer/android/platform/android-sdk"
           SDKMGR="$SDK_ROOT/tools/bin/sdkmanager"
+
+          # 先让 buildozer 初始化 SDK 目录（可能失败，忽略）
           if [ ! -f "$SDKMGR" ]; then
             buildozer android debug || true
           fi
+
+          # 显式安装 API 34 平台包和对应的 build-tools
           if [ -f "$SDKMGR" ]; then
+            yes | "$SDKMGR" --sdk_root="$SDK_ROOT" "platforms;android-34" || true
+            yes | "$SDKMGR" --sdk_root="$SDK_ROOT" "build-tools;34.0.0" || true
+          fi
+
+          # 验证平台包和 build-tools 是否真的安装成功
+          if [ ! -d "$SDK_ROOT/platforms/android-34" ]; then
+            echo "platforms;android-34 missing, retrying..."
+            yes | "$SDKMGR" --sdk_root="$SDK_ROOT" "platforms;android-34"
+          fi
+
+          if [ ! -d "$SDK_ROOT/build-tools/34.0.0" ]; then
+            echo "build-tools;34.0.0 missing, retrying..."
             yes | "$SDKMGR" --sdk_root="$SDK_ROOT" "build-tools;34.0.0"
           fi
 
       - name: Build APK with Buildozer
         run: |
-          buildozer -v android debug || true
-
-          SDK_ROOT="$HOME/.buildozer/android/platform/android-sdk"
-          if [ ! -d "$SDK_ROOT/build-tools" ]; then
-            SDKMGR="$SDK_ROOT/tools/bin/sdkmanager"
-            yes | "$SDKMGR" --sdk_root="$SDK_ROOT" "build-tools;34.0.0"
-          fi
-
           buildozer -v android debug
 
       - name: Upload APK
