@@ -14,7 +14,7 @@ android.minapi = 24
 android.ndk = 25b
 android.ndk_api = 24
 android.accept_sdk_license = True
-android.build_tools_version = 34.0.0
+android.build_tools_version = 37.0.0
 
 [buildozer]
 log_level = 2
