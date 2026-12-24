@@ -2,7 +2,7 @@ name: Build Android APK
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ "main" ]
   workflow_dispatch:
 
 jobs:
@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Set up Python
@@ -21,15 +21,71 @@ jobs:
       - name: Install system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y git zip unzip openjdk-17-jdk autoconf libtool pkg-config zlib1g-dev libncurses5-dev cmake libffi-dev libssl-dev
+          sudo apt-get install -y \
+            build-essential \
+            git \
+            ffmpeg \
+            libsdl2-dev \
+            libsdl2-image-dev \
+            libsdl2-mixer-dev \
+            libsdl2-ttf-dev \
+            libportmidi-dev \
+            libswscale-dev \
+            libavformat-dev \
+            libavcodec-dev \
+            zlib1g-dev \
+            libffi-dev \
+            libssl-dev \
+            openjdk-17-jdk \
+            autoconf \
+            libtool \
+            pkg-config \
+            cmake \
+            unzip \
+            zip \
+            lld
 
-      - name: Install Buildozer
+      - name: Set JAVA_HOME
         run: |
+          echo "JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64" >> $GITHUB_ENV
+
+      - name: Install Buildozer and Cython
+        run: |
+          python -m pip install --upgrade pip
           pip install buildozer cython==0.29.36
 
-      - name: Build APK
+      - name: Cache Buildozer global directory
+        uses: actions/cache@v4
+        with:
+          path: ~/.buildozer
+          key: buildozer-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}
+          restore-keys: |
+            buildozer-${{ runner.os }}-
+
+      - name: Patch Buildozer to ignore invalid preview build-tools
         run: |
-          buildozer android debug
+          # 找到 buildozer 的 android.py 并强制将 build_tools 版本固定为稳定版，跳过自动拉取预览版
+          python -c "
+          import buildozer, os, glob
+          base = os.path.dirname(buildozer.__file__)
+          targets = glob.glob(os.path.join(base, '**', '*.py'), recursive=True)
+          for f in targets:
+              with open(f, 'r', encoding='utf-8') as file:
+                  content = file.read()
+              if '38.0.0rc2' in content or 'build-tools' in content:
+                  # 替换逻辑：如果存在自动获取最新 preview 的逻辑，强制降级为指定稳定版
+                  content = content.replace('38.0.0-rc2', '34.0.0').replace('38.0.0rc2', '34.0.0')
+                  with open(f, 'w', encoding='utf-8') as file:
+                      file.write(content)
+          "
+
+      - name: Build APK with Buildozer
+        run: |
+          # 如仍找不到 aidl，则先跑一次初始化并补装 34.0.0
+          buildozer -v android debug || (
+            yes | $HOME/.buildozer/android/platform/android-sdk/tools/bin/sdkmanager --sdk_root=$HOME/.buildozer/android/platform/android-sdk "build-tools;34.0.0" && \
+            buildozer -v android debug
+          )
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
