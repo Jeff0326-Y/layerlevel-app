@@ -1,5 +1,5 @@
 [app]
-title = 图层亮度控制器
+title = LayerLevelController
 package.name = layerlevel
 package.domain = org.example
 source.dir = .
@@ -8,6 +8,13 @@ version = 1.0
 requirements = python3,kivy,requests,certifi
 orientation = portrait
 fullscreen = 0
+
+android.api = 34
+android.minapi = 24
+android.ndk = 25b
+android.ndk_api = 24
+android.accept_sdk_license = True
+android.build_tools_version = 34.0.0
 
 [buildozer]
 log_level = 2
