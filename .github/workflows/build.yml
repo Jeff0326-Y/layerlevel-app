@@ -22,32 +22,16 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            build-essential \
-            git \
-            ffmpeg \
-            libsdl2-dev \
-            libsdl2-image-dev \
-            libsdl2-mixer-dev \
-            libsdl2-ttf-dev \
-            libportmidi-dev \
-            libswscale-dev \
-            libavformat-dev \
-            libavcodec-dev \
-            zlib1g-dev \
-            libffi-dev \
-            libssl-dev \
-            openjdk-17-jdk \
-            autoconf \
-            libtool \
-            pkg-config \
-            cmake \
-            unzip \
-            zip \
-            lld
+            build-essential git ffmpeg \
+            libsdl2-dev libsdl2-image-dev libsdl2-mixer-dev libsdl2-ttf-dev \
+            libportmidi-dev libswscale-dev libavformat-dev libavcodec-dev \
+            zlib1g-dev libffi-dev libssl-dev openjdk-17-jdk \
+            autoconf automake libtool libltdl-dev pkg-config cmake unzip zip lld
 
-      - name: Set JAVA_HOME
+      - name: Set environment
         run: |
           echo "JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64" >> $GITHUB_ENV
+          echo "ACLOCAL_PATH=/usr/share/aclocal" >> $GITHUB_ENV
 
       - name: Install Buildozer and Cython
         run: |
@@ -62,33 +46,30 @@ jobs:
           restore-keys: |
             buildozer-${{ runner.os }}-
 
-      - name: Patch Buildozer to ignore invalid preview build-tools
+      - name: Ensure stable Build-Tools are installed before Buildozer
         run: |
-          # 找到 buildozer 的 android.py 并强制将 build_tools 版本固定为稳定版，跳过自动拉取预览版
-          python -c "
-          import buildozer, os, glob
-          base = os.path.dirname(buildozer.__file__)
-          targets = glob.glob(os.path.join(base, '**', '*.py'), recursive=True)
-          for f in targets:
-              with open(f, 'r', encoding='utf-8') as file:
-                  content = file.read()
-              if '38.0.0rc2' in content or 'build-tools' in content:
-                  # 替换逻辑：如果存在自动获取最新 preview 的逻辑，强制降级为指定稳定版
-                  content = content.replace('38.0.0-rc2', '34.0.0').replace('38.0.0rc2', '34.0.0')
-                  with open(f, 'w', encoding='utf-8') as file:
-                      file.write(content)
-          "
+          SDK_ROOT="$HOME/.buildozer/android/platform/android-sdk"
+          SDKMGR="$SDK_ROOT/tools/bin/sdkmanager"
+          # 如果 sdkmanager 还不存在，先让 buildozer 初始化 SDK 目录
+          if [ ! -f "$SDKMGR" ]; then
+            buildozer android debug || true
+          fi
+          # 明确安装稳定版，并接受许可协议
+          if [ -f "$SDKMGR" ]; then
+            yes | "$SDKMGR" --sdk_root="$SDK_ROOT" "build-tools;34.0.0"
+          fi
 
       - name: Build APK with Buildozer
         run: |
-          # 如仍找不到 aidl，则先跑一次初始化并补装 34.0.0
-          buildozer -v android debug || (
-            yes | $HOME/.buildozer/android/platform/android-sdk/tools/bin/sdkmanager --sdk_root=$HOME/.buildozer/android/platform/android-sdk "build-tools;34.0.0" && \
-            buildozer -v android debug
-          )
+          # 第一次尝试：如果 Buildozer 仍先请求预览版并失败，直接忽略继续到补装
+          buildozer -v android debug || true
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: layerlevel-apk
-          path: bin/*.apk
+          # 检查是否已有 build-tools 目录；如果没有，再补装一次
+          SDK_ROOT="$HOME/.buildozer/android/platform/android-sdk"
+          if [ ! -d "$SDK_ROOT/build-tools" ]; then
+            SDKMGR="$SDK_ROOT/tools/bin/sdkmanager"
+            yes | "$SDKMGR" --sdk_root="$SDK_ROOT" "build-tools;34.0.0"
+          fi
+
+          # 第二次尝试：此时稳定版已存在，Buildozer 的 aidl 检查应能通过
+          buildozer -v android debug
