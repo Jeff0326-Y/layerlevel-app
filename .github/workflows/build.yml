@@ -7,7 +7,7 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
 
     steps:
       - name: Checkout repository
@@ -38,38 +38,36 @@ jobs:
           python -m pip install --upgrade pip
           pip install buildozer cython==0.29.36
 
-      - name: Cache Buildozer global directory
-        uses: actions/cache@v4
-        with:
-          path: ~/.buildozer
-          key: buildozer-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}
-          restore-keys: |
-            buildozer-${{ runner.os }}-
+      - name: Clean old Buildozer caches
+        run: |
+          rm -rf .buildozer
+          rm -rf ~/.buildozer/cache
 
-      - name: Ensure stable Build-Tools are installed before Buildozer
+      - name: Pre-install stable Android Build-Tools
         run: |
           SDK_ROOT="$HOME/.buildozer/android/platform/android-sdk"
           SDKMGR="$SDK_ROOT/tools/bin/sdkmanager"
-          # 如果 sdkmanager 还不存在，先让 buildozer 初始化 SDK 目录
           if [ ! -f "$SDKMGR" ]; then
             buildozer android debug || true
           fi
-          # 明确安装稳定版，并接受许可协议
           if [ -f "$SDKMGR" ]; then
             yes | "$SDKMGR" --sdk_root="$SDK_ROOT" "build-tools;34.0.0"
           fi
 
       - name: Build APK with Buildozer
         run: |
-          # 第一次尝试：如果 Buildozer 仍先请求预览版并失败，直接忽略继续到补装
           buildozer -v android debug || true
 
-          # 检查是否已有 build-tools 目录；如果没有，再补装一次
           SDK_ROOT="$HOME/.buildozer/android/platform/android-sdk"
           if [ ! -d "$SDK_ROOT/build-tools" ]; then
             SDKMGR="$SDK_ROOT/tools/bin/sdkmanager"
             yes | "$SDKMGR" --sdk_root="$SDK_ROOT" "build-tools;34.0.0"
           fi
 
-          # 第二次尝试：此时稳定版已存在，Buildozer 的 aidl 检查应能通过
           buildozer -v android debug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: layerlevel-apk
+          path: bin/*.apk
